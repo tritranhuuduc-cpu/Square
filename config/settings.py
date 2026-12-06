@@ -12,7 +12,6 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'channels',
     'users',
     'shorts',
     'forum',
@@ -47,9 +46,6 @@ TEMPLATES = [
         },
     },
 ]
-
-ASGI_APPLICATION = 'config.asgi.application'
-CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
 DATABASES = {
     'default': {
