@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+    .composer-card { max-width: 620px; margin: 30px auto; background: #0f172a; border: 1px solid #1e3a8a; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    .composer-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; }
+    .space-select { background: #060b19; color: #e2e8f0; border: 1px solid #1e40af; padding: 6px 14px; border-radius: 999px; font-size: 13px; cursor: pointer; }
+    .tab-row { display: flex; border-bottom: 1px solid #1e3a8a; }
+    .tab-btn { flex: 1; background: transparent; border: none; color: #94a3b8; padding: 12px; font-size: 15px; font-weight: 700; cursor: pointer; border-radius: 0; box-shadow: none; border-bottom: 3px solid transparent; }
+    .tab-btn.active { color: #fff; border-bottom: 3px solid #2563eb; }
+    .composer-body { padding: 18px; }
+    .composer-input { width: 100%; background: transparent; border: none; color: #fff; font-size: 18px; font-weight: 600; padding: 8px 0; margin-bottom: 10px; }
+    .composer-input:focus { outline: none; }
+    .composer-textarea { width: 100%; background: transparent; border: none; color: #e2e8f0; font-size: 15px; resize: vertical; min-height: 140px; padding: 0; }
+    .composer-textarea:focus { outline: none; }
+    .composer-footer { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; border-top: 1px solid #1e3a8a; background: #091124; }
+    .post-submit { background: linear-gradient(135deg, #2563eb, #06b6d4); color: #fff; border: none; padding: 8px 22px; border-radius: 999px; font-weight: bold; cursor: pointer; }
+</style>
+
+<form method="POST" enctype="multipart/form-data" class="composer-card">
+    {% csrf_token %}
+    <input type="hidden" name="post_type" id="post-type-input" value="question">
+
+    <!-- Top Bar: Close + Space Selector -->
+    <div class="composer-top">
+        <a href="{% url 'forum_list' %}" style="color: #94a3b8; font-size: 20px;">✕</a>
+        <select name="space" class="space-select">
+            <option value="">🌐 Everyone</option>
+            {% for s in spaces %}
+                <option value="{{ s.id }}">{{ s.icon }} {{ s.name }}</option>
+            {% endfor %}
+        </select>
+        <div style="width: 20px;"></div>
+    </div>
+
+    <!-- Quora Tabs: Add Question | Create Post -->
+    <div class="tab-row">
+        <button type="button" id="tab-question" class="tab-btn active" onclick="switchMode('question')">Add Question</button>
+        <button type="button" id="tab-post" class="tab-btn" onclick="switchMode('post')">Create Post</button>
+    </div>
+
+    <!-- Author Info + Text Inputs -->
+    <div class="composer-body">
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px;">
+            <div style="width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #2563eb, #06b6d4); display: flex; align-items: center; justify-content: center; font-weight: bold;">
+                {{ user.username|first|upper }}
+            </div>
+            <strong style="font-size: 15px;">{{ user.username }}</strong>
+        </div>
+
+        <input type="text" name="title" id="title-field" class="composer-input" placeholder='Start your question with "What", "How", "Why", etc.'>
+        <textarea name="body" id="body-field" class="composer-textarea" placeholder="Add optional context or details..."></textarea>
+
+        <div id="image-preview-name" style="font-size: 12px; color: #efe3af; margin-top: 6px;"></div>
+    </div>
+
+    <!-- Bottom Toolbar: Image Upload + Post Button -->
+    <div class="composer-footer">
+        <label style="cursor: pointer; font-size: 20px; color: #93c5fd;" title="Attach Image">
+            🖼️
+            <input type="file" name="image" accept="image/*" style="display: none;" onchange="document.getElementById('image-preview-name').innerText = 'Attached: ' + this.files[0].name">
+        </label>
+        <button type="submit" class="post-submit">Post</button>
+    </div>
+</form>
+
+<script>
+function switchMode(mode) {
+    document.getElementById('post-type-input').value = mode;
+    document.getElementById('tab-question').classList.toggle('active', mode === 'question');
+    document.getElementById('tab-post').classList.toggle('active', mode === 'post');
+
+    const titleField = document.getElementById('title-field');
+    const bodyField = document.getElementById('body-field');
+    if (mode === 'question') {
+        titleField.placeholder = 'Start your question with "What", "How", "Why", etc.';
+        bodyField.placeholder = 'Add optional context or details...';
+    } else {
+        titleField.placeholder = 'Post title (optional)...';
+        bodyField.placeholder = 'Say something...';
+    }
+}
+</script>
+{% endblock %}

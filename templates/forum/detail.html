@@ -1,0 +1,163 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+    .q-detail-wrap { display: flex; max-width: 1020px; margin: auto; padding: 24px 20px; gap: 28px; align-items: flex-start; }
+    .q-main { flex: 1; min-width: 0; }
+    .q-sidebar { width: 290px; position: sticky; top: 20px; flex-shrink: 0; background: #0f172a; border: 1px solid #1e3a8a; border-radius: 14px; padding: 16px; }
+    .topic-tag { display: inline-block; background: #0f172a; border: 1px solid #1e3a8a; color: #93c5fd; padding: 4px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 10px; }
+    .q-action-row { display: flex; align-items: center; gap: 14px; margin: 14px 0 18px 0; flex-wrap: wrap; }
+    .ans-pill-btn { background: transparent; border: 1.5px solid #38bdf8; color: #38bdf8; padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: none; }
+    .ans-pill-btn:hover { background: rgba(56, 189, 248, 0.12); }
+    .follow-q-btn { background: transparent; border: none; color: #94a3b8; font-size: 13px; font-weight: 600; cursor: pointer; padding: 6px 10px; box-shadow: none; }
+    .follow-q-btn:hover { color: #efe3af; }
+    .sort-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid #1e3a8a; border-bottom: 1px solid #1e3a8a; margin-bottom: 14px; font-size: 13px; color: #94a3b8; }
+    .related-link { display: block; color: #38bdf8; font-size: 14px; font-weight: 500; padding: 10px 0; border-bottom: 1px solid #1e3a8a; line-height: 1.4; }
+    .related-link:hover { color: #efe3af; }
+    .related-link:last-child { border-bottom: none; }
+    @media (max-width: 820px) { .q-detail-wrap { flex-direction: column; } .q-sidebar { width: 100%; position: static; } }
+</style>
+
+<div class="q-detail-wrap">
+    <!-- Left / Center Main Question & Answers Column -->
+    <div class="q-main">
+        <p style="margin-top: 0;"><a href="{% url 'forum_list' %}" style="font-size: 13px;">← Back to Questions</a></p>
+
+        <!-- Space / Category Pill (Matches Quora's top topic badges) -->
+        {% if thread.space %}
+            <a href="{% url 'forum_list' %}?space={{ thread.space.name }}" class="topic-tag">
+                {{ thread.space.icon }} {{ thread.space.name }}
+            </a>
+        {% endif %}
+
+        <!-- Bold Question Headline -->
+        <h1 style="margin: 4px 0 10px 0; font-size: 24px; line-height: 1.3; color: #fff;">{{ thread.title }}</h1>
+
+        {% if thread.body %}
+            <p style="color: #cbd5e1; font-size: 15px; line-height: 1.6; white-space: pre-line; margin-bottom: 12px;">{{ thread.body }}</p>
+        {% endif %}
+
+        {% if thread.image %}
+            <img src="{{ thread.image.url }}" onclick="openLightbox(this.src)" title="Click to view full image" style="width: 100%; max-height: 480px; object-fit: contain; background: #060b19; border: 1px solid #1e3a8a; border-radius: 12px; margin: 10px 0; cursor: zoom-in;">
+        {% endif %}
+
+        <!-- Quora Action Row: Answer Pill + Follow Author + Upvote Pill -->
+        <div class="q-action-row">
+            {% if user.is_authenticated %}
+                <button class="ans-pill-btn" onclick="toggleAnswerBox()">
+                    ✍️ Answer • {{ thread.comments.count }}
+                </button>
+                {% if user != thread.author %}
+                    <button class="follow-q-btn" onclick="followAuthor('{{ thread.author.username }}', this)">
+                        📡 {% if thread.author in user.following.all %}Following @{{ thread.author.username }}{% else %}Follow @{{ thread.author.username }}{% endif %}
+                    </button>
+                {% endif %}
+            {% else %}
+                <a href="{% url 'login' %}" class="ans-pill-btn">✍️ Log in to Answer • {{ thread.comments.count }}</a>
+            {% endif %}
+
+            <div style="display: inline-flex; background: #0f172a; border: 1px solid #1e3a8a; border-radius: 999px; overflow: hidden; margin-left: auto;">
+                <button id="up-thread-{{ thread.id }}" style="background: transparent; border: none; color: {% if user in thread.upvotes.all %}#efe3af{% else %}#93c5fd{% endif %}; padding: 6px 12px; font-size: 13px; box-shadow: none;" onclick="castVote('thread', '{{ thread.id }}', 'up', 'tscore-{{ thread.id }}')">
+                    ▲ Upvote • <span id="tscore-{{ thread.id }}">{{ thread.score }}</span>
+                </button>
+                <button id="down-thread-{{ thread.id }}" style="background: transparent; border: none; color: {% if user in thread.downvotes.all %}#efe3af{% else %}#93c5fd{% endif %}; padding: 6px 10px; font-size: 13px; border-left: 1px solid #1e3a8a; box-shadow: none;" onclick="castVote('thread', '{{ thread.id }}', 'down', 'tscore-{{ thread.id }}')">▼</button>
+            </div>
+        </div>
+
+        <!-- Expandable Quora Answer Composer -->
+        {% if user.is_authenticated %}
+            <form id="main-answer-form" method="POST" enctype="multipart/form-data" class="card" style="display: none; border-color: #38bdf8;">
+                {% csrf_token %}
+                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+                    <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #2563eb, #06b6d4); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 12px;">
+                        {{ user.username|first|upper }}
+                    </div>
+                    <strong style="font-size: 14px;">{{ user.username }}</strong>
+                </div>
+                <textarea name="body" rows="4" placeholder="Write your answer..."></textarea>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
+                    <label style="cursor: pointer; color: #93c5fd; font-size: 14px;">
+                        🖼️ Add Photo
+                        <input type="file" name="image" accept="image/*" style="display: none;" onchange="document.getElementById('ans-img-name').innerText = this.files[0].name">
+                    </label>
+                    <span id="ans-img-name" style="font-size: 12px; color: #efe3af;"></span>
+                    <button type="submit">Post Answer</button>
+                </div>
+            </form>
+        {% endif %}
+
+        <!-- Quora Sort Bar ("All related" & "Sort: Recommended / Recent") -->
+        <div class="sort-bar">
+            <span>All answers ({{ thread.comments.count }})</span>
+            <div>
+                Sort: 
+                <a href="?sort=top" style="color: {% if sort != 'recent' %}#efe3af{% else %}#93c5fd{% endif %}; margin-left: 6px;">Recommended</a> • 
+                <a href="?sort=recent" style="color: {% if sort == 'recent' %}#efe3af{% else %}#93c5fd{% endif %};">Recent</a>
+            </div>
+        </div>
+
+        <!-- Answers Feed -->
+        {% for comment in top_comments %}
+            {% include "forum/comment_item.html" with comment=comment %}
+        {% empty %}
+            <div class="card" style="text-align: center; color: #94a3b8;">
+                No answers yet. Click <b>✍️ Answer</b> above to share the first response!
+            </div>
+        {% endfor %}
+    </div>
+
+    <!-- Right Sidebar: Related Questions (Matches Quora Screenshot) -->
+    <aside class="q-sidebar">
+        <h3 style="margin: 0 0 10px 0; font-size: 16px; color: #fff; border-bottom: 1px solid #1e3a8a; padding-bottom: 10px;">
+            Related questions
+        </h3>
+
+        {% for rel in related_threads %}
+            <a href="{% url 'thread_detail' rel.id %}" class="related-link">
+                {{ rel.title }}
+                <div style="font-size: 11px; color: #94a3b8; margin-top: 3px;">
+                    {{ rel.comments.count }} answers • {{ rel.score }} upvotes
+                </div>
+            </a>
+        {% empty %}
+            <p style="font-size: 13px; color: #94a3b8;">No related questions yet.</p>
+        {% endfor %}
+
+        <a href="{% url 'create_thread' %}" style="display: block; margin-top: 14px; font-size: 13px; color: #efe3af;">
+            ➕ Add question
+        </a>
+    </aside>
+</div>
+
+<script>
+function toggleAnswerBox() {
+    const el = document.getElementById('main-answer-form');
+    el.style.display = (el.style.display === 'none') ? 'block' : 'none';
+}
+
+function toggleReply(id) {
+    const el = document.getElementById(id);
+    el.style.display = (el.style.display === 'none') ? 'block' : 'none';
+}
+
+function followAuthor(username, btn) {
+    fetch(`/user/${username}/follow/`)
+        .then(res => res.json())
+        .then(data => {
+            btn.innerText = data.following ? `📡 Following @${username}` : `📡 Follow @${username}`;
+            btn.style.color = data.following ? '#efe3af' : '#94a3b8';
+        });
+}
+
+function castVote(type, id, action, scoreId) {
+    fetch(`/forum/vote/${type}/${id}/${action}/`)
+        .then(res => res.status === 401 ? (window.location.href = "/login/", null) : res.json())
+        .then(data => {
+            if (data) {
+                document.getElementById(scoreId).innerText = data.score;
+                document.getElementById(`up-${type}-${id}`).style.color = (data.user_vote === 'up') ? '#efe3af' : '#93c5fd';
+                document.getElementById(`down-${type}-${id}`).style.color = (data.user_vote === 'down') ? '#efe3af' : '#93c5fd';
+            }
+        });
+}
+</script>
+{% endblock %}

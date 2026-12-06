@@ -1,0 +1,18 @@
+<div style="margin-top: 8px; padding-left: 10px; border-left: 2px solid #06b6d4;">
+    <p style="font-size: 13px; margin: 4px 0;">
+        <strong>@{{ comment.author.username }}:</strong> {{ comment.body }}
+    </p>
+    {% if user.is_authenticated %}
+        <a href="javascript:void(0)" onclick="toggleShortReply('sreply-{{ comment.id }}')" style="font-size: 11px;">↩ Reply</a>
+        <form id="sreply-{{ comment.id }}" method="POST" action="{% url 'comment_short' short.id %}" style="display: none; gap: 6px; margin-top: 6px;">
+            {% csrf_token %}
+            <input type="hidden" name="parent_id" value="{{ comment.id }}">
+            <input type="text" name="body" placeholder="Reply to @{{ comment.author.username }}..." required style="margin: 0; padding: 6px; font-size: 12px;">
+            <button type="submit" style="padding: 6px 10px; font-size: 12px;">Send</button>
+        </form>
+    {% endif %}
+
+    {% for reply in comment.replies.all %}
+        {% include "shorts/short_comment_item.html" with comment=reply short=short %}
+    {% endfor %}
+</div>

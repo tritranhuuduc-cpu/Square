@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+    .chat-shell { display: flex; height: 100vh; overflow: hidden; }
+    .channels-panel { width: 240px; background: #060d1f; border-right: 1px solid #1e3a8a; display: flex; flex-direction: column; padding: 16px 12px; overflow-y: auto; flex-shrink: 0; }
+    .panel-heading { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #94a3b8; margin: 14px 6px 6px 6px; display: flex; justify-content: space-between; align-items: center; }
+    .room-link { display: block; padding: 8px 10px; border-radius: 8px; color: #cbd5e1; font-size: 14px; font-weight: 500; margin-bottom: 3px; }
+    .room-link:hover, .room-link.active { background: #0f172a; color: #efe3af; font-weight: 700; }
+    
+    .chat-main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #040814; }
+    .chat-header { padding: 14px 20px; background: #091124; border-bottom: 1px solid #1e3a8a; font-weight: 700; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .messages-feed { flex: 1; padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    
+    .msg-bubble { background: #0f172a; border: 1px solid #1e3a8a; padding: 10px 14px; border-radius: 12px; max-width: 78%; position: relative; }
+    .msg-bubble.mine { align-self: flex-end; background: #0c1e42; border-color: #2563eb; }
+    .reply-quote { background: rgba(6, 11, 25, 0.7); border-left: 3px solid #efe3af; padding: 5px 10px; border-radius: 6px; font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
+    .msg-actions { display: flex; gap: 10px; margin-top: 5px; font-size: 11px; }
+    .mention-tag { color: #efe3af; background: rgba(239, 227, 175, 0.15); padding: 1px 5px; border-radius: 4px; font-weight: 700; }
+
+    .reply-banner { display: none; background: #091124; border-top: 1px solid #1e3a8a; padding: 8px 20px; font-size: 13px; color: #efe3af; justify-content: space-between; align-items: center; }
+    .chat-input-bar { padding: 12px 18px; background: #091124; border-top: 1px solid #1e3a8a; display: flex; gap: 10px; }
+    @media (max-width: 720px) { .channels-panel { width: 140px; } }
+</style>
+
+<div class="chat-shell">
+    <!-- Left Channels & Private DMs Sidebar -->
+    <aside class="channels-panel">
+        <div class="panel-heading">
+            <span>Public Groups</span>
+            <button onclick="document.getElementById('new-group-form').style.display='block'" style="padding: 2px 7px; font-size: 12px;">+</button>
+        </div>
+
+        <form id="new-group-form" method="POST" action="{% url 'create_group' %}" style="display: none; margin-bottom: 8px;">
+            {% csrf_token %}
+            <input type="text" name="name" placeholder="Group name..." required style="padding: 6px; font-size: 12px;">
+            <button type="submit" style="width: 100%; padding: 5px; font-size: 12px;">Create Group</button>
+        </form>
+
+        {% for r in public_rooms %}
+            <a href="{% url 'chat_room' r.slug %}" class="room-link {% if r.slug == room.slug %}active{% endif %}">{{ r.name }}</a>
+        {% endfor %}
+
+        <div class="panel-heading"><span>Private DMs</span></div>
+        {% for dm in private_rooms %}
+            <a href="{% url 'chat_room' dm.slug %}" class="room-link {% if dm.slug == room.slug %}active{% endif %}">🔒 {{ dm.name|cut:"DM: " }}</a>
+        {% empty %}
+            <div style="font-size: 12px; color: #64748b; padding: 4px 8px;">Click a user below to DM</div>
+        {% endfor %}
+
+        <div class="panel-heading"><span>Message Someone</span></div>
+        {% for u in all_users %}
+            <a href="{% url 'start_dm' u.username %}" class="room-link" style="font-size: 13px;">💬 @{{ u.username }}</a>
+        {% endfor %}
+    </aside>
+
+    <!-- Main Chat Window -->
+    <div class="chat-main">
+        <div class="chat-header">
+            <span>{{ room.name }}</span>
+            <span style="font-size: 12px; color: #94a3b8;">Tip: Type @username to mention</span>
+        </div>
+
+        <div class="messages-feed" id="messages-feed">
+            {% for m in chat_messages %}
+                <div class="msg-bubble {% if m.sender == user %}mine{% endif %}" data-msg-id="{{ m.id }}">
+                    {% if m.reply_to %}
+                        <div class="reply-quote">
+                            ↩ Replying to <strong>@{{ m.reply_to.sender.username }}</strong>: {{ m.reply_to.body|truncatechars:65 }}
+                        </div>
+                    {% endif %}
+
+                    <div style="font-size: 12px; margin-bottom: 4px;">
+                        <a href="{% url 'profile' m.sender.username %}" style="color: #38bdf8;">@{{ m.sender.username }}</a>
+                        <span style="color: #64748b; font-size: 11px;"> • {{ m.created_at|time:"H:i" }}</span>
+                    </div>
+
+                    <div class="msg-text" style="font-size: 14px; line-height: 1.45; word-break: break-word;">{{ m.body }}</div>
+
+                    <div class="msg-actions">
+                        <a href="javascript:void(0)" onclick="setReply('{{ m.id }}', '{{ m.sender.username }}', '{{ m.body|escapejs|truncatechars:50 }}')">↩ Reply</a>
+                        <a href="javascript:void(0)" onclick="mentionUser('{{ m.sender.username }}')">@Mention</a>
+                        {% if m.sender != user %}
+                            <a href="{% url 'start_dm' m.sender.username %}">🔒 Private DM</a>
+                        {% endif %}
+                    </div>
+                </div>
+            {% empty %}
+                <p id="empty-hint" style="text-align: center; color: #64748b; margin-top: 40px;">No messages yet—say hi or type @username!</p>
+            {% endfor %}
+        </div>
+
+        <!-- Active Reply Preview Bar -->
+        <div class="reply-banner" id="reply-banner">
+            <span id="reply-banner-text"></span>
+            <button type="button" onclick="clearReply()" style="padding: 2px 8px; font-size: 12px;">✕</button>
+        </div>
+
+        <!-- Send Message Form -->
+        <form method="POST" id="chat-form" class="chat-input-bar">
+            {% csrf_token %}
+            <input type="hidden" name="reply_to_id" id="reply-to-id" value="">
+            <input type="text" name="body" id="chat-input" placeholder="Message {{ room.name }} (use @username to ping)..." autocomplete="off" required style="margin: 0;">
+            <button type="submit">Send</button>
+        </form>
+    </div>
+</div>
+
+<script>
+const feed = document.getElementById('messages-feed');
+const chatInput = document.getElementById('chat-input');
+const currentUser = "{{ user.username }}";
+const roomSlug = "{{ room.slug }}";
+
+// Highlight @mentions in cream-gold
+function formatMentions(el) {
+    el.innerHTML = el.innerHTML.replace(/(@[a-zA-Z0-9_]+)/g, '<a href="/user/$1" class="mention-tag">$1</a>').replace('/user/@', '/user/');
+}
+document.querySelectorAll('.msg-text').forEach(formatMentions);
+feed.scrollTop = feed.scrollHeight;
+
+function setReply(msgId, username, previewText) {
+    document.getElementById('reply-to-id').value = msgId;
+    document.getElementById('reply-banner-text').innerText = `↩ Replying to @${username}: "${previewText}"`;
+    document.getElementById('reply-banner').style.display = 'flex';
+    chatInput.focus();
+}
+
+function clearReply() {
+    document.getElementById('reply-to-id').value = '';
+    document.getElementById('reply-banner').style.display = 'none';
+}
+
+function mentionUser(username) {
+    chatInput.value += `@${username} `;
+    chatInput.focus();
+}
+
+// Instant AJAX send without full page reload
+document.getElementById('chat-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const formData = new FormData(this);
+    fetch(window.location.href, {
+        method: 'POST',
+        body: formData,
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    }).then(() => {
+        chatInput.value = '';
+        clearReply();
+        pollNewMessages();
+    });
+});
+
+// Auto-fetch new messages every 2.5 seconds
+function pollNewMessages() {
+    const bubbles = document.querySelectorAll('.msg-bubble');
+    const lastId = bubbles.length ? bubbles[bubbles.length - 1].dataset.msgId : 0;
+
+    fetch(`/chat/${roomSlug}/fetch/?after=${lastId}`)
+        .then(r => r.json())
+        .then(data => {
+            if (data.messages && data.messages.length > 0) {
+                const hint = document.getElementById('empty-hint');
+                if (hint) hint.remove();
+
+                data.messages.forEach(m => {
+                    if (document.querySelector(`[data-msg-id="${m.id}"]`)) return;
+                    const div = document.createElement('div');
+                    div.className = 'msg-bubble' + (m.sender === currentUser ? ' mine' : '');
+                    div.dataset.msgId = m.id;
+
+                    const replyHtml = m.reply_sender
+                        ? `<div class="reply-quote">↩ Replying to <strong>@${m.reply_sender}</strong>: ${m.reply_body}</div>`
+                        : '';
+                    const dmLink = (m.sender !== currentUser) ? `<a href="/chat/dm/${m.sender}/">🔒 Private DM</a>` : '';
+
+                    div.innerHTML = `
+                        ${replyHtml}
+                        <div style="font-size: 12px; margin-bottom: 4px;">
+                            <a href="/user/${m.sender}/" style="color: #38bdf8;">@${m.sender}</a>
+                        </div>
+                        <div class="msg-text" style="font-size: 14px; line-height: 1.45; word-break: break-word;">${m.body}</div>
+                        <div class="msg-actions">
+                            <a href="javascript:void(0)" onclick="setReply('${m.id}', '${m.sender}', '${m.body.replace(/'/g, "\\'")}')">↩ Reply</a>
+                            <a href="javascript:void(0)" onclick="mentionUser('${m.sender}')">@Mention</a>
+                            ${dmLink}
+                        </div>
+                    `;
+                    formatMentions(div.querySelector('.msg-text'));
+                    feed.appendChild(div);
+                });
+                feed.scrollTop = feed.scrollHeight;
+            }
+        });
+}
+setInterval(pollNewMessages, 2500);
+</script>
+{% endblock %}

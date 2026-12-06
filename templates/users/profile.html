@@ -1,0 +1,227 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+    .profile-wrap { display: flex; max-width: 1040px; margin: auto; padding: 28px 20px; gap: 32px; align-items: flex-start; }
+    .profile-main { flex: 1; min-width: 0; }
+    .profile-sidebar { width: 300px; flex-shrink: 0; position: sticky; top: 20px; }
+
+    .profile-header { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 16px; }
+    .avatar-circle { width: 96px; height: 96px; border-radius: 50%; background: linear-gradient(135deg, #2563eb, #06b6d4); border: 2px solid #38bdf8; display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 800; color: #fff; overflow: hidden; flex-shrink: 0; }
+    .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
+
+    .profile-tabs { display: flex; gap: 18px; border-bottom: 1px solid #1e3a8a; margin: 18px 0; overflow-x: auto; }
+    .p-tab { padding: 10px 4px; color: #94a3b8; font-size: 14px; font-weight: 600; border-bottom: 3px solid transparent; white-space: nowrap; }
+    .p-tab:hover { color: #fff; }
+    .p-tab.active { color: #efe3af; border-bottom-color: #efe3af; }
+
+    .cred-card { background: #0f172a; border: 1px solid #1e3a8a; border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+    .cred-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #cbd5e1; margin: 10px 0; }
+    .topic-chip { display: inline-block; background: #091124; border: 1px solid #1e3a8a; color: #efe3af; padding: 4px 12px; border-radius: 999px; font-size: 12px; margin: 4px 4px 0 0; }
+    .action-pill { background: linear-gradient(135deg, #2563eb, #06b6d4); color: #fff; border: none; padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: bold; cursor: pointer; display: inline-block; }
+    @media (max-width: 820px) { .profile-wrap { flex-direction: column; } .profile-sidebar { width: 100%; position: static; } }
+</style>
+
+<div class="profile-wrap">
+    <!-- Left / Center Profile Content -->
+    <div class="profile-main">
+        <div class="profile-header">
+            <div class="avatar-circle">
+                {% if profile_user.avatar %}
+                    <img src="{{ profile_user.avatar.url }}" onclick="openLightbox(this.src)" style="cursor: zoom-in;">
+                {% else %}
+                    {{ profile_user.username|first|upper }}
+                {% endif %}
+            </div>
+
+            <div style="flex: 1;">
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <h1 style="margin: 0; font-size: 26px; color: #fff;">{{ profile_user.username }}</h1>
+                    {% if user == profile_user %}
+                        <button onclick="toggleEditModal()" style="background: #0f172a; border: 1px solid #38bdf8; color: #38bdf8; padding: 5px 14px; border-radius: 999px; font-size: 12px; box-shadow: none;">
+                            ✏️ Edit Profile
+                        </button>
+                    {% elif user.is_authenticated %}
+                        <button class="action-pill" onclick="followProfile('{{ profile_user.username }}', this)">
+                            {% if profile_user in user.following.all %}Following{% else %}Follow{% endif %}
+                        </button>
+                        <a href="{% url 'start_dm' profile_user.username %}" style="background: #0f172a; border: 1px solid #1e3a8a; color: #efe3af; padding: 6px 14px; border-radius: 999px; font-size: 13px;">
+                            💬 Message
+                        </a>
+                    {% endif %}
+                </div>
+
+                {% if profile_user.credential %}
+                    <p style="margin: 6px 0; font-size: 15px; color: #efe3af; font-weight: 600;">{{ profile_user.credential }}</p>
+                {% elif user == profile_user %}
+                    <p style="margin: 6px 0; font-size: 13px; color: #64748b; cursor: pointer;" onclick="toggleEditModal()">+ Add profile credential</p>
+                {% endif %}
+
+                <div style="font-size: 13px; color: #94a3b8; margin-top: 6px;">
+                    <strong id="follower-count" style="color: #fff;">{{ profile_user.followers.count }}</strong> followers • 
+                    <strong style="color: #fff;">{{ profile_user.following.count }}</strong> following
+                </div>
+            </div>
+        </div>
+
+        <!-- Bio Section -->
+        {% if profile_user.bio %}
+            <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6; white-space: pre-line; margin: 12px 0;">{{ profile_user.bio }}</p>
+        {% elif user == profile_user %}
+            <p style="color: #64748b; font-size: 13px; font-style: italic; cursor: pointer;" onclick="toggleEditModal()">Write a description about yourself...</p>
+        {% endif %}
+
+        <!-- Inline Edit Profile Form (Hidden until Edit clicked) -->
+        {% if user == profile_user %}
+            <form id="edit-profile-box" method="POST" action="{% url 'edit_profile' %}" enctype="multipart/form-data" class="card" style="display: none; border-color: #38bdf8; margin-top: 14px;">
+                {% csrf_token %}
+                <h3 style="margin-top: 0; color: #efe3af;">Edit Profile & Credentials</h3>
+                <label style="font-size: 12px; color: #94a3b8;">Profile Picture</label>
+                <input type="file" name="avatar" accept="image/*">
+
+                <label style="font-size: 12px; color: #94a3b8;">Profile Headline / Credential</label>
+                <input type="text" name="credential" value="{{ profile_user.credential }}" placeholder="e.g. Student & Python Developer">
+
+                <label style="font-size: 12px; color: #94a3b8;">Bio / Description</label>
+                <textarea name="bio" rows="3" placeholder="Write a description about yourself...">{{ profile_user.bio }}</textarea>
+
+                <label style="font-size: 12px; color: #94a3b8;">💼 Employment</label>
+                <input type="text" name="employment" value="{{ profile_user.employment }}" placeholder="Add employment credential">
+
+                <label style="font-size: 12px; color: #94a3b8;">🎓 Education</label>
+                <input type="text" name="education" value="{{ profile_user.education }}" placeholder="Add education credential">
+
+                <label style="font-size: 12px; color: #94a3b8;">📍 Location</label>
+                <input type="text" name="location" value="{{ profile_user.location }}" placeholder="e.g. Da Nang, Vietnam">
+
+                <label style="font-size: 12px; color: #94a3b8;">🧠 Knows About (comma-separated topics)</label>
+                <input type="text" name="knows_about" value="{{ profile_user.knows_about }}" placeholder="e.g. Math, Science, Python, Gaming">
+
+                <div style="display: flex; gap: 10px; margin-top: 8px;">
+                    <button type="submit">Save Profile</button>
+                    <button type="button" onclick="toggleEditModal()" style="background: #1e293b; box-shadow: none;">Cancel</button>
+                </div>
+            </form>
+        {% endif %}
+
+        <!-- Quora-Style Horizontal Profile Tabs -->
+        <div class="profile-tabs">
+            <a href="?tab=questions" class="p-tab {% if tab == 'questions' %}active{% endif %}">{{ user_questions.count }} Questions</a>
+            <a href="?tab=answers" class="p-tab {% if tab == 'answers' %}active{% endif %}">{{ user_answers.count }} Answers</a>
+            <a href="?tab=longs" class="p-tab {% if tab == 'longs' %}active{% endif %}">{{ user_longs.count }} Longs</a>
+            <a href="?tab=shorts" class="p-tab {% if tab == 'shorts' %}active{% endif %}">{{ user_shorts.count }} Shorts</a>
+            {% if user == profile_user %}
+                <a href="?tab=saved" class="p-tab {% if tab == 'saved' %}active{% endif %}">⭐ {{ saved_videos.count }} Saved</a>
+            {% endif %}
+        </div>
+
+        <!-- Tab Content -->
+        {% if tab == 'answers' %}
+            {% for ans in user_answers %}
+                <div class="card">
+                    <small style="color: #94a3b8;">Answered <a href="{% url 'thread_detail' ans.thread.id %}">{{ ans.thread.title }}</a></small>
+                    <p style="margin: 8px 0 0 0;">{{ ans.body|truncatewords:40 }}</p>
+                </div>
+            {% empty %}
+                <p style="color: #94a3b8;">No answers yet.</p>
+            {% endfor %}
+
+        {% elif tab == 'longs' %}
+            {% for vid in user_longs %}
+                <div class="card">
+                    <a href="{% url 'video_detail' vid.id %}" style="font-size: 16px; color: #fff;">📺 {{ vid.title }}</a>
+                    <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">❤️ {{ vid.likes.count }} • 💬 {{ vid.comments.count }} • {{ vid.created_at|timesince }} ago</div>
+                </div>
+            {% empty %}
+                <p style="color: #94a3b8;">No Longs uploaded yet.</p>
+            {% endfor %}
+
+        {% elif tab == 'shorts' %}
+            {% for vid in user_shorts %}
+                <div class="card">
+                    <a href="{% url 'shorts_reel' %}" style="font-size: 16px; color: #fff;">🎬 {{ vid.title }}</a>
+                    <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">❤️ {{ vid.likes.count }} • 💬 {{ vid.comments.count }} • {{ vid.created_at|timesince }} ago</div>
+                </div>
+            {% empty %}
+                <p style="color: #94a3b8;">No Shorts uploaded yet.</p>
+            {% endfor %}
+
+        {% elif tab == 'saved' %}
+            {% for vid in saved_videos %}
+                <div class="card">
+                    <a href="{% url 'video_detail' vid.id %}" style="font-size: 16px; color: #efe3af;">⭐ {{ vid.title }}</a>
+                    <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">By @{{ vid.creator.username }}</div>
+                </div>
+            {% empty %}
+                <p style="color: #94a3b8;">No starred videos yet.</p>
+            {% endfor %}
+
+        {% else %}
+            {% for q in user_questions %}
+                <div class="card">
+                    <a href="{% url 'thread_detail' q.id %}" style="font-size: 17px; color: #fff;">{{ q.title }}</a>
+                    <div style="font-size: 12px; color: #94a3b8; margin-top: 6px;">
+                        {{ q.comments.count }} answers • {{ q.score }} upvotes • {{ q.created_at|timesince }} ago
+                    </div>
+                </div>
+            {% empty %}
+                <p style="color: #94a3b8;">No questions asked yet.</p>
+            {% endfor %}
+        {% endif %}
+    </div>
+
+    <!-- Right Column: Credentials & Highlights + Knows About (Matches Quora Screenshot) -->
+    <aside class="profile-sidebar">
+        <div class="cred-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e3a8a; padding-bottom: 10px; margin-bottom: 10px;">
+                <strong style="font-size: 15px; color: #fff;">Credentials & Highlights</strong>
+                {% if user == profile_user %}
+                    <button onclick="toggleEditModal()" style="background: transparent; border: none; color: #93c5fd; font-size: 14px; padding: 0; box-shadow: none;">✏️</button>
+                {% endif %}
+            </div>
+
+            <div class="cred-row">💼 <span>{{ profile_user.employment|default:"No employment listed" }}</span></div>
+            <div class="cred-row">🎓 <span>{{ profile_user.education|default:"No education listed" }}</span></div>
+            <div class="cred-row">📍 <span>{{ profile_user.location|default:"No location listed" }}</span></div>
+            <div class="cred-row">📅 <span>Joined {{ profile_user.date_joined|date:"F Y" }}</span></div>
+        </div>
+
+        <div class="cred-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e3a8a; padding-bottom: 10px; margin-bottom: 10px;">
+                <strong style="font-size: 15px; color: #fff;">Knows about</strong>
+                {% if user == profile_user %}
+                    <button onclick="toggleEditModal()" style="background: transparent; border: none; color: #93c5fd; font-size: 14px; padding: 0; box-shadow: none;">✏️</button>
+                {% endif %}
+            </div>
+
+            {% for topic in topics_list %}
+                <span class="topic-chip">{{ topic }}</span>
+            {% empty %}
+                <p style="font-size: 13px; color: #94a3b8; margin: 6px 0;">You haven't added any topics yet.</p>
+                {% if user == profile_user %}
+                    <button onclick="toggleEditModal()" style="background: transparent; border: 1px solid #38bdf8; color: #38bdf8; padding: 5px 14px; border-radius: 999px; font-size: 12px; box-shadow: none;">Add topics</button>
+                {% endif %}
+            {% endfor %}
+        </div>
+
+        {% if user == profile_user %}
+            <form method="POST" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" style="width: 100%; background: #1e293b; border: 1px solid #334155; color: #f87171; box-shadow: none;">Log out</button>
+            </form>
+        {% endif %}
+    </aside>
+</div>
+
+<script>
+function toggleEditModal() {
+    const box = document.getElementById('edit-profile-box');
+    box.style.display = (box.style.display === 'none') ? 'block' : 'none';
+}
+function followProfile(username, btn) {
+    fetch(`/user/${username}/follow/`).then(r => r.json()).then(d => {
+        btn.innerText = d.following ? 'Following' : 'Follow';
+        document.getElementById('follower-count').innerText = d.followers_count;
+    });
+}
+</script>
+{% endblock %}

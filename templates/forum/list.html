@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+    .quora-layout { display: flex; max-width: 960px; margin: auto; padding: 20px; gap: 24px; align-items: flex-start; }
+    .spaces-rail { width: 200px; position: sticky; top: 20px; flex-shrink: 0; }
+    .create-space-btn { width: 100%; background: #0f172a; border: 1px solid #1e3a8a; color: #93c5fd; padding: 9px 12px; border-radius: 8px; text-align: left; font-size: 13px; margin-bottom: 10px; box-shadow: none; }
+    .space-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: #cbd5e1; font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+    .space-item:hover, .space-item.active { background: #0f172a; color: #efe3af; }
+    .space-badge { width: 24px; height: 24px; border-radius: 6px; background: #1e3a8a; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+    .feed-column { flex: 1; min-width: 0; }
+    .vote-pill { display: inline-flex; align-items: center; background: #091124; border: 1px solid #1e3a8a; border-radius: 999px; overflow: hidden; }
+    .vote-btn { background: transparent; border: none; color: #93c5fd; padding: 6px 12px; font-size: 13px; cursor: pointer; box-shadow: none; }
+    .vote-btn.voted-gold { color: #efe3af; }
+    .answer-preview { background: #091124; border-left: 3px solid #06b6d4; padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+    .post-link-area { display: block; color: inherit; text-decoration: none; }
+    .post-link-area:hover h3 { color: #38bdf8; }
+    @media (max-width: 720px) { .quora-layout { flex-direction: column; } .spaces-rail { width: 100%; position: static; } }
+</style>
+
+<div class="quora-layout">
+    <!-- Left Quora Spaces Column -->
+    <aside class="spaces-rail">
+        {% if user.is_authenticated %}
+            <button class="create-space-btn" onclick="document.getElementById('new-space-form').style.display='block'">➕ Create Space</button>
+            <form id="new-space-form" method="POST" action="{% url 'create_space' %}" style="display: none; background: #0f172a; padding: 10px; border-radius: 8px; border: 1px solid #1e3a8a; margin-bottom: 10px;">
+                {% csrf_token %}
+                <input type="text" name="icon" placeholder="Emoji (e.g. 💻)" maxlength="4" style="padding: 6px; font-size: 13px;">
+                <input type="text" name="name" placeholder="Space name..." required style="padding: 6px; font-size: 13px;">
+                <button type="submit" style="width: 100%; padding: 6px; font-size: 12px;">Add Space</button>
+            </form>
+        {% endif %}
+
+        <a href="{% url 'forum_list' %}" class="space-item {% if not active_space %}active{% endif %}">
+            <span class="space-badge">🌐</span> All Spaces
+        </a>
+        {% for s in spaces %}
+            <a href="?space={{ s.name }}" class="space-item {% if active_space == s.name %}active{% endif %}">
+                <span class="space-badge">{{ s.icon }}</span> {{ s.name }}
+            </a>
+        {% endfor %}
+    </aside>
+
+    <!-- Center Quora Q&A Feed -->
+    <div class="feed-column">
+        <form method="GET" style="display: flex; gap: 8px; margin-bottom: 14px;">
+            <input type="text" name="q" value="{{ query }}" placeholder="Search Square Forum..." style="margin: 0;">
+            <button type="submit">🔍</button>
+        </form>
+
+        <div class="card" style="padding: 14px 18px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="color: #94a3b8; font-size: 14px;">What do you want to ask or share?</span>
+                <a href="{% url 'create_thread' %}" style="background: linear-gradient(135deg, #2563eb, #06b6d4); color: #fff; padding: 7px 16px; border-radius: 999px; font-size: 13px;">Add question</a>
+            </div>
+        </div>
+
+        {% for thread in threads %}
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <small>
+                        <a href="{% url 'profile' thread.author.username %}">@{{ thread.author.username }}</a> • {{ thread.created_at|timesince }} ago
+                    </small>
+                    {% if thread.space %}
+                        <a href="?space={{ thread.space.name }}" style="background: #091124; border: 1px solid #1e3a8a; color: #efe3af; padding: 2px 10px; border-radius: 999px; font-size: 12px;">
+                            {{ thread.space.icon }} {{ thread.space.name }}
+                        </a>
+                    {% endif %}
+                </div>
+
+                <!-- Clickable Area: Title, Body, Photo & Top Answer -->
+                <a href="{% url 'thread_detail' thread.id %}" class="post-link-area">
+                    <h3 style="margin: 4px 0 8px 0; font-size: 18px; color: #fff; transition: 0.15s;">
+                        {{ thread.title }}
+                    </h3>
+
+                    {% if thread.body %}
+                        <p style="color: #cbd5e1; font-size: 14px; margin: 0 0 10px 0;">
+                            {{ thread.body|truncatewords:30 }}
+                            {% if thread.body|wordcount > 30 %}
+                                <span style="color: #38bdf8; font-weight: bold;">(Read more)</span>
+                            {% endif %}
+                        </p>
+                    {% endif %}
+
+                    {% with top=thread.top_answer %}
+                        {% if top %}
+                            <div class="answer-preview">
+                                <small style="color: #efe3af;">Top Answer by @{{ top.author.username }}</small>
+                                <p style="margin: 4px 0 0 0; font-size: 14px; color: #e2e8f0;">{{ top.body|truncatewords:35 }}</p>
+                            </div>
+                        {% endif %}
+                    {% endwith %}
+                </a>
+                {% if thread.image %}
+                    <img src="{{ thread.image.url }}" onclick="openLightbox(this.src)" title="Click to view full image" style="width: 100%; max-height: 360px; object-fit: cover; border-radius: 10px; margin: 10px 0; cursor: zoom-in;">
+                {% endif %}
+                <div style="display: flex; align-items: center; gap: 14px; margin-top: 12px;">
+                    <div class="vote-pill">
+                        <button id="up-thread-{{ thread.id }}" class="vote-btn {% if user in thread.upvotes.all %}voted-gold{% endif %}" onclick="castVote('thread', '{{ thread.id }}', 'up', 'tscore-{{ thread.id }}')">
+                            ▲ Upvote • <span id="tscore-{{ thread.id }}">{{ thread.score }}</span>
+                        </button>
+                        <button id="down-thread-{{ thread.id }}" class="vote-btn {% if user in thread.downvotes.all %}voted-gold{% endif %}" style="border-left: 1px solid #1e3a8a;" onclick="castVote('thread', '{{ thread.id }}', 'down', 'tscore-{{ thread.id }}')">▼</button>
+                    </div>
+                    <a href="{% url 'thread_detail' thread.id %}" style="font-size: 13px; color: #93c5fd;">💬 {{ thread.comments.count }} Answers</a>
+                </div>
+            </div>
+        {% empty %}
+            <p style="text-align: center; color: #94a3b8;">No questions in this Space yet—click <b>Add question</b> above!</p>
+        {% endfor %}
+    </div>
+</div>
+
+<script>
+function castVote(type, id, action, scoreId) {
+    fetch(`/forum/vote/${type}/${id}/${action}/`)
+        .then(res => res.status === 401 ? (window.location.href = "/login/", null) : res.json())
+        .then(data => {
+            if (data) {
+                document.getElementById(scoreId).innerText = data.score;
+                document.getElementById(`up-${type}-${id}`).style.color = (data.user_vote === 'up') ? '#efe3af' : '#93c5fd';
+                document.getElementById(`down-${type}-${id}`).style.color = (data.user_vote === 'down') ? '#efe3af' : '#93c5fd';
+            }
+        });
+}
+</script>
+{% endblock %}

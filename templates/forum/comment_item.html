@@ -1,0 +1,39 @@
+<div class="card" style="margin-top: 12px; border-left: 3px solid #2563eb;">
+    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+        <div style="width: 26px; height: 26px; border-radius: 50%; background: #1e3a8a; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold;">
+            {{ comment.author.username|first|upper }}
+        </div>
+        <small><a href="{% url 'profile' comment.author.username %}">@{{ comment.author.username }}</a> • {{ comment.created_at|timesince }} ago</small>
+    </div>
+
+    <p style="margin: 8px 0; line-height: 1.5;">{{ comment.body }}</p>
+
+    <div style="display: flex; align-items: center; gap: 12px; margin-top: 8px;">
+        <div style="display: inline-flex; background: #091124; border: 1px solid #1e3a8a; border-radius: 999px; overflow: hidden;">
+            <button id="up-comment-{{ comment.id }}" class="{% if user in comment.upvotes.all %}voted-gold{% endif %}" style="background: transparent; border: none; color: #93c5fd; padding: 4px 10px; font-size: 12px; box-shadow: none;" onclick="castVote('comment', '{{ comment.id }}', 'up', 'cscore-{{ comment.id }}')">
+                ▲ Upvote • <span id="cscore-{{ comment.id }}">{{ comment.score }}</span>
+            </button>
+            <button id="down-comment-{{ comment.id }}" class="{% if user in comment.downvotes.all %}voted-gold{% endif %}" style="background: transparent; border: none; color: #93c5fd; padding: 4px 8px; font-size: 12px; border-left: 1px solid #1e3a8a; box-shadow: none;" onclick="castVote('comment', '{{ comment.id }}', 'down', 'cscore-{{ comment.id }}')">▼</button>
+        </div>
+
+
+        {% if user.is_authenticated %}
+            <a href="javascript:void(0)" onclick="toggleReply('reply-form-{{ comment.id }}')" style="font-size: 12px;">💬 Comment / Reply</a>
+        {% endif %}
+    </div>
+
+    {% if user.is_authenticated %}
+        <form id="reply-form-{{ comment.id }}" method="POST" style="display: none; margin-top: 10px;">
+            {% csrf_token %}
+            <input type="hidden" name="parent_id" value="{{ comment.id }}">
+            <textarea name="body" rows="2" placeholder="Reply to @{{ comment.author.username }}..." required></textarea>
+            <button type="submit" style="padding: 6px 12px; font-size: 12px;">Post Reply</button>
+        </form>
+    {% endif %}
+
+    {% for reply in comment.replies.all %}
+        <div style="margin-left: 16px;">
+            {% include "forum/comment_item.html" with comment=reply %}
+        </div>
+    {% endfor %}
+</div>

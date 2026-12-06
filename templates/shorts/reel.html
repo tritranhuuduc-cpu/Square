@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+    .floating-search { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; gap: 8px; background: rgba(6, 13, 31, 0.75); backdrop-filter: blur(8px); padding: 6px 12px; border-radius: 999px; border: 1px solid #1e3a8a; width: 90%; max-width: 420px; }
+    .floating-search input { background: transparent; border: none; margin: 0; padding: 6px 10px; color: #fff; font-size: 14px; }
+    .floating-search input:focus { outline: none; }
+    .floating-search button { padding: 6px 14px; border-radius: 999px; font-size: 13px; }
+    .shorts-viewport { height: 100vh; overflow-y: scroll; scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+    .shorts-viewport::-webkit-scrollbar { display: none; }
+    .short-slide { position: relative; width: 100%; height: 100vh; scroll-snap-align: start; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .short-slide video, .short-slide iframe { width: 100%; height: 100%; object-fit: contain; background: #000; border: none; }
+    .bottom-overlay { position: absolute; bottom: 75px; left: 24px; right: 95px; z-index: 20; text-shadow: 0 2px 8px rgba(0,0,0,0.9); pointer-events: auto; }
+    .video-title { font-size: 17px; font-weight: 700; margin: 0 0 10px 0; color: #fff; }
+    .creator-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .creator-avatar { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #2563eb, #06b6d4); display: flex; align-items: center; justify-content: center; font-weight: bold; color: #fff; font-size: 14px; }
+    .creator-name { color: #fff; font-weight: 700; font-size: 15px; }
+    .follow-pill { background: linear-gradient(135deg, #2563eb, #06b6d4); color: #fff; border: none; padding: 5px 14px; border-radius: 999px; font-size: 12px; font-weight: bold; cursor: pointer; }
+    .follow-pill.following { background: rgba(30, 58, 138, 0.8); border: 1px solid #38bdf8; color: #efe3af; }
+    .video-desc { font-size: 13px; color: #cbd5e1; margin: 0; }
+    .right-rail { position: absolute; right: 18px; bottom: 75px; display: flex; flex-direction: column; gap: 14px; align-items: center; z-index: 20; }
+    .nav-arrow { width: 42px; height: 42px; border-radius: 50%; background: rgba(15, 23, 42, 0.7); border: 1px solid #1e3a8a; color: #fff; font-size: 16px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; box-shadow: none; }
+    .action-item { display: flex; flex-direction: column; align-items: center; }
+    .action-btn { background: transparent; border: none; color: #fff; font-size: 26px; cursor: pointer; padding: 4px; box-shadow: none; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.8)); }
+    .action-count { font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 4px #000; }
+    .comment-modal { display: none; position: absolute; bottom: 0; left: 0; right: 0; height: 55%; background: #091124; border-top: 2px solid #2563eb; border-radius: 18px 18px 0 0; z-index: 50; padding: 18px; overflow-y: auto; }
+</style>
+
+<form method="GET" class="floating-search">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search Shorts, tags, or @creators...">
+    <button type="submit">🔍</button>
+    {% if query %}<a href="{% url 'shorts_reel' %}" style="align-self: center; font-size: 12px;">✕</a>{% endif %}
+</form>
+
+<div class="shorts-viewport" id="shorts-container">
+    {% for short in shorts %}
+    <div class="short-slide" id="slide-{{ forloop.counter }}">
+        {% if short.get_youtube_embed %}
+            <iframe src="{{ short.get_youtube_embed }}" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+        {% elif short.video_file %}
+            <video src="{{ short.video_file.url }}" controls loop playsinline></video>
+        {% endif %}
+
+        <div class="bottom-overlay">
+            <p class="video-title">{{ short.title }}</p>
+            <div class="creator-row">
+                <div class="creator-avatar">{{ short.creator.username|first|upper }}</div>
+                <a href="{% url 'profile' short.creator.username %}" class="creator-name">@{{ short.creator.username }}</a>
+                {% if user.is_authenticated and user != short.creator %}
+                    <button class="follow-pill {% if short.creator in user.following.all %}following{% endif %}" onclick="toggleFollow('{{ short.creator.username }}', this)">
+                        {% if short.creator in user.following.all %}Following{% else %}Follow{% endif %}
+                    </button>
+                {% endif %}
+            </div>
+            <p class="video-desc">{{ short.description }}</p>
+        </div>
+
+        <div class="right-rail">
+            <button class="nav-arrow" onclick="scrollSlide(-1)" title="Previous">⌃</button>
+            <button class="nav-arrow" onclick="scrollSlide(1)" title="Next" style="margin-bottom: 10px;">⌄</button>
+
+            <div class="action-item">
+                <button class="action-btn" onclick="sendAction('/shorts/{{ short.id }}/like/', 'like-{{ short.id }}', this, '❤️', '🤍')">
+                    {% if user in short.likes.all %}❤️{% else %}🤍{% endif %}
+                </button>
+                <span class="action-count" id="like-{{ short.id }}">{{ short.likes.count }}</span>
+            </div>
+
+            <div class="action-item">
+                <button class="action-btn" onclick="toggleComments('comments-{{ short.id }}')">💬</button>
+                <span class="action-count">{{ short.comments.count }}</span>
+            </div>
+
+            <div class="action-item">
+                <button class="action-btn" onclick="sendAction('/shorts/{{ short.id }}/save/', 'save-{{ short.id }}', this, '⭐', '☆')">
+                    {% if user in short.saves.all %}⭐{% else %}☆{% endif %}
+                </button>
+                <span class="action-count" id="save-{{ short.id }}">{{ short.saves.count }}</span>
+            </div>
+
+            <div class="action-item">
+                <button class="action-btn" onclick="shareVideo('{{ short.id }}')">↪️</button>
+                <span class="action-count" id="share-{{ short.id }}">{{ short.shares }}</span>
+            </div>
+        </div>
+
+        <div class="comment-modal" id="comments-{{ short.id }}">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                <strong>Comments ({{ short.comments.count }})</strong>
+                <button onclick="toggleComments('comments-{{ short.id }}')" style="padding: 4px 10px;">✕</button>
+            </div>
+            {% for c in short.top_comments %}
+                {% include "shorts/short_comment_item.html" with comment=c short=short %}
+            {% empty %}
+                <p style="color: #94a3b8; font-size: 14px;">No comments yet. Start the discussion!</p>
+            {% endfor %}
+            {% if user.is_authenticated %}
+                <form method="POST" action="{% url 'comment_short' short.id %}" style="display: flex; gap: 8px; margin-top: 14px;">
+                    {% csrf_token %}
+                    <input type="text" name="body" placeholder="Write a comment..." required style="margin: 0;">
+                    <button type="submit">Post</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+    {% empty %}
+        <div class="container" style="padding-top: 90px; text-align: center;">
+            <p>No Shorts yet! Click <b>➕ Upload</b> in the sidebar and choose <b>Short (Vertical Clip)</b>.</p>
+        </div>
+    {% endfor %}
+</div>
+
+<script>
+function scrollSlide(direction) {
+    document.getElementById('shorts-container').scrollBy({ top: direction * window.innerHeight, behavior: 'smooth' });
+}
+function toggleComments(id) {
+    const el = document.getElementById(id);
+    el.style.display = (el.style.display === 'block') ? 'none' : 'block';
+}
+function toggleShortReply(id) {
+    const el = document.getElementById(id);
+    el.style.display = (el.style.display === 'flex') ? 'none' : 'flex';
+}
+function toggleFollow(username, btn) {
+    fetch(`/user/${username}/follow/`).then(r => r.json()).then(d => {
+        btn.innerText = d.following ? 'Following' : 'Follow';
+        btn.classList.toggle('following', d.following);
+    });
+}
+function sendAction(url, countId, btn, activeIcon, inactiveIcon) {
+    fetch(url).then(r => r.json()).then(d => {
+        document.getElementById(countId).innerText = d.count;
+        if ('liked' in d) btn.innerText = d.liked ? activeIcon : inactiveIcon;
+        if ('saved' in d) btn.innerText = d.saved ? activeIcon : inactiveIcon;
+    });
+}
+function shareVideo(shortId) {
+    navigator.clipboard.writeText(window.location.href);
+    fetch(`/shorts/${shortId}/share/`).then(r => r.json()).then(d => {
+        document.getElementById(`share-${shortId}`).innerText = d.count;
+        alert("Link copied!");
+    });
+}
+</script>
+{% endblock %}
