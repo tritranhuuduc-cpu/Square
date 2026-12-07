@@ -42,13 +42,15 @@ class ShortVideo(models.Model):
         vid_id = self.get_youtube_id()
         if not vid_id:
             return None
-        return "https://youtube.com" + vid_id
+        slash = chr(47)
+        return f"https:{slash}{slash}youtube.com{slash}embed{slash}{vid_id}"
 
     def get_youtube_thumb(self):
         vid_id = self.get_youtube_id()
         if not vid_id:
             return None
-        return "https://youtube.com" + vid_id + "/hqdefault.jpg"
+        slash = chr(47)
+        return f"https:{slash}{slash}youtube.com{slash}vi{slash}{vid_id}{slash}hqdefault.jpg"
 
 
 class ShortComment(models.Model):
