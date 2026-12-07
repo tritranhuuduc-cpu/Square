@@ -35,7 +35,7 @@ class ShortVideo(models.Model):
     def get_youtube_id(self):
         if not self.youtube_url:
             return None
-        match = re.search(r'(?:v=|\/shorts\/|youtu\.be\/)([0-9A-Za-z_-]{11})', self.youtube_url)
+        match = re.search(r'(?:v=|\/embed\/|\/shorts\/|youtu\.be\/)([0-9A-Za-z_-]{11})', self.youtube_url)
         return match.group(1) if match else None
 
     def get_youtube_embed(self):
