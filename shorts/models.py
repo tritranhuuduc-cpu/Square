@@ -49,8 +49,9 @@ class ShortVideo(models.Model):
         vid_id = self.get_youtube_id()
         if not vid_id:
             return None
-        slash = chr(47)
-        return f"https:{slash}{slash}youtube.com{slash}vi{slash}{vid_id}{slash}hqdefault.jpg"
+        s = chr(47)
+        return f"https:{s}{s}youtube.com{s}vi{s}{vid_id}{s}hqdefault.jpg"
+
 
 
 class ShortComment(models.Model):
