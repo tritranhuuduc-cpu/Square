@@ -22,7 +22,7 @@
     <div class="watch-primary">
         <div class="watch-player">
             {% if video.get_youtube_embed %}
-                <iframe src="{{ video.get_youtube_embed }}?autoplay=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+                <iframe src="{{ video.get_youtube_embed }}" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
             {% elif video.video_file %}
                 <video src="{{ video.video_file.url }}" controls autoplay playsinline></video>
             {% endif %}
