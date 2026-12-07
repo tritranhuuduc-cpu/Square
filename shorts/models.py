@@ -40,11 +40,16 @@ class ShortVideo(models.Model):
 
     def get_youtube_embed(self):
         vid_id = self.get_youtube_id()
-        return f"https://youtube.com{vid_id}" if vid_id else None
+        if not vid_id:
+            return None
+        return "https://youtube.com" + vid_id
 
     def get_youtube_thumb(self):
         vid_id = self.get_youtube_id()
-        return f"https://youtube.com{vid_id}/hqdefault.jpg" if vid_id else None
+        if not vid_id:
+            return None
+        return "https://youtube.com" + vid_id + "/hqdefault.jpg"
+
 
 class ShortComment(models.Model):
     short = models.ForeignKey(ShortVideo, on_delete=models.CASCADE, related_name='comments')
