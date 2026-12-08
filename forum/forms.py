@@ -13,9 +13,8 @@ class ThreadForm(forms.ModelForm):
 class SpaceForm(forms.ModelForm):
     class Meta:
         model = Space
-        fields = ['name', 'icon', 'description']
+        fields = ['name', 'icon']
         widgets = {
             'name': forms.TextInput(attrs={'placeholder': 'Space name (e.g. Math, Coding, Astronomy)'}),
             'icon': forms.TextInput(attrs={'placeholder': 'Emoji icon (e.g. 📐, 💻, 🔭)'}),
-            'description': forms.Textarea(attrs={'rows': 3, 'placeholder': 'What is this Space about?'}),
         }
