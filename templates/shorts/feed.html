@@ -23,8 +23,8 @@
         {% for short in shorts %}
             <a href="{% url 'video_detail' short.id %}" class="video-tile" style="text-decoration: none; color: inherit;">
                 <div class="thumb-box">
-                    {% if short.get_youtube_thumb %}
-                        <img src="{{ short.get_youtube_thumb }}">
+                    {% if short.video_file %}
+                        <video src="{{ short.video_file.url }}#t=0.5" preload="metadata" muted></video>
                     {% endif %}
                     <span class="play-badge">▶ Watch</span>
                 </div>
