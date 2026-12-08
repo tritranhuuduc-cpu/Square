@@ -33,12 +33,10 @@
 
 <div class="shorts-viewport" id="shorts-container">
     {% for short in shorts %}
-    <div class="short-slide" id="slide-{{ forloop.counter }}">
-        {% if short.get_youtube_embed %}
-            <iframe src="{{ short.get_youtube_embed }}" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-        {% elif short.video_file %}
-            <video src="{{ short.video_file.url }}" controls loop playsinline></video>
-        {% endif %}
+        <div class="short-slide" id="slide-{{ forloop.counter }}">
+            {% if short.video_file %}
+                <video src="{{ short.video_file.url }}" controls loop playsinline></video>
+            {% endif %}
 
         <div class="bottom-overlay">
             <p class="video-title">{{ short.title }}</p>
