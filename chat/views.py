@@ -3,24 +3,22 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.utils.text import slugify
 from users.models import CustomUser
+from config.profanity import roblox_filter
 from .models import ChatRoom, ChatMessage
 
 @login_required
 def chat_room(request, room_name='global'):
-    # Ensure starter public group channels exist
     global_room, _ = ChatRoom.objects.get_or_create(slug='global', defaults={'name': '🌐 Global Square', 'is_private': False})
     ChatRoom.objects.get_or_create(slug='study-hall', defaults={'name': '📐 Math & Science', 'is_private': False})
     ChatRoom.objects.get_or_create(slug='gaming-lounge', defaults={'name': '🎮 Gaming Lounge', 'is_private': False})
 
     room = get_object_or_404(ChatRoom, slug=room_name)
 
-    # Block non-members from private DMs
     if room.is_private and request.user not in room.members.all():
         return redirect('chat_room', room_name='global')
 
-    # Handle sending a message or a reply
     if request.method == 'POST':
-        body = request.POST.get('body', '').strip()
+        body = roblox_filter(request.POST.get('body', '').strip())
         reply_id = request.POST.get('reply_to_id')
         if body:
             reply_msg = ChatMessage.objects.filter(id=reply_id, room=room).first() if reply_id else None
@@ -45,7 +43,7 @@ def chat_room(request, room_name='global'):
 @login_required
 def create_group(request):
     if request.method == 'POST':
-        name = request.POST.get('name', '').strip()
+        name = roblox_filter(request.POST.get('name', '').strip())
         if name:
             slug = slugify(name) or 'group'
             base_slug = slug
@@ -63,7 +61,6 @@ def start_dm(request, username):
     if target == request.user:
         return redirect('chat_room', room_name='global')
 
-    # Deterministic slug so both users always open the exact same DM room
     usernames = sorted([request.user.username, target.username])
     dm_slug = f"dm-{usernames[0]}-{usernames[1]}"
     room, created = ChatRoom.objects.get_or_create(
