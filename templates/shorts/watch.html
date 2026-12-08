@@ -21,7 +21,7 @@
 <div class="watch-layout">
     <div class="watch-primary">
         <div class="watch-player">
-            {% if video.get_youtube_embed %}
+            {% if video.video_file %}
                 <video src="{{ video.video_file.url }}" controls autoplay playsinline></video>
             {% endif %}
         </div>
@@ -87,9 +87,7 @@
         {% for item in suggested %}
             <a href="{% url 'video_detail' item.id %}" class="up-next-card">
                 <div class="up-next-thumb">
-                    {% if item.get_youtube_thumb %}
-                        <img src="{{ item.get_youtube_thumb }}">
-                    {% elif item.video_file %}
+                    {% if item.video_file %}
                         <video src="{{ item.video_file.url }}#t=0.5" preload="metadata" muted></video>
                     {% endif %}
                 </div>
