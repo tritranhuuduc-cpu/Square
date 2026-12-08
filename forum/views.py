@@ -2,33 +2,61 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Count
 from django.http import JsonResponse
+from config.profanity import roblox_filter
 from .models import Thread, Comment, Space
-from .forms import ThreadForm, CommentForm
+from .forms import ThreadForm, SpaceForm
 
 def forum_list(request):
-    if not Space.objects.exists():
-        for icon, name in [("📐", "Math"), ("🔬", "Science"), ("🪐", "Astronomy"), ("🧠", "Psychology"), ("🏛️", "Philosophy")]:
-            Space.objects.create(icon=icon, name=name)
-
     query = request.GET.get('q', '')
-    sort = request.GET.get('sort', 'recent')
     space_name = request.GET.get('space', '')
     threads = Thread.objects.select_related('author', 'space').prefetch_related('upvotes', 'downvotes', 'comments__author')
+    spaces = Space.objects.all()
 
     if space_name:
         threads = threads.filter(space__name__iexact=space_name)
     if query:
-        threads = threads.filter(Q(title__icontains=query) | Q(body__icontains=query) | Q(author__username__icontains=query))
-    if sort == 'top':
-        threads = threads.annotate(num_upvotes=Count('upvotes', distinct=True)).order_by('-num_upvotes', '-created_at')
+        threads = threads.filter(Q(title__icontains=query) | Q(body__icontains=query))
+
+    for t in threads:
+        t.top_answer = t.comments.filter(parent__isnull=True).annotate(
+            num_upvotes=Count('upvotes')
+        ).order_by('-num_upvotes', 'created_at').first()
 
     return render(request, 'forum/list.html', {
         'threads': threads,
-        'spaces': Space.objects.all(),
-        'active_space': space_name,
+        'spaces': spaces,
         'query': query,
-        'sort': sort,
+        'active_space': space_name,
     })
+
+@login_required
+def create_thread(request):
+    if request.method == 'POST':
+        form = ThreadForm(request.POST, request.FILES)
+        if form.is_valid():
+            thread = form.save(commit=False)
+            thread.author = request.user
+            thread.title = roblox_filter(thread.title)
+            thread.body = roblox_filter(thread.body)
+            thread.save()
+            return redirect('forum_list')
+    else:
+        form = ThreadForm()
+    return render(request, 'forum/create_thread.html', {'form': form})
+
+@login_required
+def create_space(request):
+    if request.method == 'POST':
+        form = SpaceForm(request.POST)
+        if form.is_valid():
+            space = form.save(commit=False)
+            space.name = roblox_filter(space.name)
+            space.description = roblox_filter(space.description)
+            space.save()
+            return redirect('forum_list')
+    else:
+        form = SpaceForm()
+    return render(request, 'forum/create_space.html', {'form': form})
 
 def thread_detail(request, thread_id):
     thread = get_object_or_404(Thread, id=thread_id)
@@ -42,14 +70,13 @@ def thread_detail(request, thread_id):
     else:
         top_comments = top_comments.order_by('-num_upvotes', 'created_at')
 
-    # Fetch related questions (same Space first, excluding current thread)
     if thread.space:
         related_threads = Thread.objects.filter(space=thread.space).exclude(id=thread.id)[:6]
     else:
         related_threads = Thread.objects.exclude(id=thread.id)[:6]
 
     if request.method == 'POST' and request.user.is_authenticated:
-        body = request.POST.get('body', '').strip()
+        body = roblox_filter(request.POST.get('body', '').strip())
         image = request.FILES.get('image')
         if body or image:
             parent_id = request.POST.get('parent_id')
@@ -71,65 +98,25 @@ def thread_detail(request, thread_id):
     })
 
 @login_required
-def create_thread(request):
-    if request.method == 'POST':
-        post_type = request.POST.get('post_type', 'question')
-        space_id = request.POST.get('space')
-        space = Space.objects.filter(id=space_id).first() if space_id else None
-        title = request.POST.get('title', '').strip()
-        body = request.POST.get('body', '').strip()
-        image = request.FILES.get('image')
-
-        # For regular posts without a separate headline, use the first line of body as title
-        if not title and body:
-            title = body[:80] + ('...' if len(body) > 80 else '')
-
-        if title:
-            Thread.objects.create(
-                author=request.user,
-                space=space,
-                post_type=post_type,
-                title=title,
-                body=body,
-                image=image,
-            )
-            return redirect('forum_list')
-
-    return render(request, 'forum/create_thread.html', {'spaces': Space.objects.all()})
-
-@login_required
-def create_space(request):
-    if request.method == 'POST':
-        name = request.POST.get('name', '').strip().capitalize()
-        icon = request.POST.get('icon', '🪐').strip() or '🪐'
-        if name:
-            Space.objects.get_or_create(name=name, defaults={'icon': icon, 'creator': request.user})
-    return redirect('forum_list')
-
 def vote_item(request, item_type, item_id, action):
-    if not request.user.is_authenticated:
-        return JsonResponse({'error': 'login_required'}, status=401)
-
     model = Thread if item_type == 'thread' else Comment
-    obj = get_object_or_404(model, id=item_id)
+    item = get_object_or_404(model, id=item_id)
 
     if action == 'up':
-        obj.downvotes.remove(request.user)
-        if request.user in obj.upvotes.all():
-            obj.upvotes.remove(request.user)
+        if request.user in item.upvotes.all():
+            item.upvotes.remove(request.user)
+            user_vote = None
         else:
-            obj.upvotes.add(request.user)
+            item.upvotes.add(request.user)
+            item.downvotes.remove(request.user)
+            user_vote = 'up'
     elif action == 'down':
-        obj.upvotes.remove(request.user)
-        if request.user in obj.downvotes.all():
-            obj.downvotes.remove(request.user)
+        if request.user in item.downvotes.all():
+            item.downvotes.remove(request.user)
+            user_vote = None
         else:
-            obj.downvotes.add(request.user)
+            item.downvotes.add(request.user)
+            item.upvotes.remove(request.user)
+            user_vote = 'down'
 
-    user_vote = None
-    if request.user in obj.upvotes.all():
-        user_vote = 'up'
-    elif request.user in obj.downvotes.all():
-        user_vote = 'down'
-
-    return JsonResponse({'score': obj.score(), 'user_vote': user_vote})
+    return JsonResponse({'score': item.score, 'user_vote': user_vote})
