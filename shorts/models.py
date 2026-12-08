@@ -27,3 +27,13 @@ class ShortVideo(models.Model):
 
     def top_comments(self):
         return self.comments.filter(parent__isnull=True)
+
+class ShortComment(models.Model):
+    short = models.ForeignKey(ShortVideo, on_delete=models.CASCADE, related_name='comments')
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    parent = models.ForeignKey('self', null=True, blank=True, on_delete=models.CASCADE, related_name='replies')
+    body = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
