@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import JsonResponse
+from config.profanity import roblox_filter
 from .models import ShortVideo, ShortComment
 from .forms import ShortVideoForm
 
@@ -35,6 +36,8 @@ def create_short(request):
         if form.is_valid():
             short = form.save(commit=False)
             short.creator = request.user
+            short.title = roblox_filter(short.title)
+            short.description = roblox_filter(short.description)
             short.save()
             if short.video_type == 'short':
                 return redirect('shorts_reel')
@@ -81,7 +84,7 @@ def comment_short(request, short_id):
             short=short,
             author=request.user,
             parent=parent_comment,
-            body=request.POST['body'],
+            body=roblox_filter(request.POST['body']),
         )
     if short.video_type == 'short':
         return redirect('shorts_reel')
