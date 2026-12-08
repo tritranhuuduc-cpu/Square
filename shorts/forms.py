@@ -7,7 +7,6 @@ class ShortVideoForm(forms.ModelForm):
         model = ShortVideo
         fields = ['video_type', 'youtube_url', 'video_file', 'title', 'description']
         widgets = {
-            'youtube_url': forms.URLInput(attrs={'placeholder': 'Paste YouTube link (or leave blank to upload file)...'}),
             'title': forms.TextInput(attrs={'placeholder': 'Video title...'}),
             'description': forms.Textarea(attrs={'rows': 3, 'placeholder': 'Tell viewers about your video...'}),
         }
@@ -15,7 +14,7 @@ class ShortVideoForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         if not cleaned.get('video_file') and not cleaned.get('youtube_url'):
-            raise ValidationError("Please either paste a YouTube link or upload an .mp4/.webm video file!")
+            raise ValidationError("Please upload an .mp4/.webm video file!")
         return cleaned
 
     def clean_video_file(self):
