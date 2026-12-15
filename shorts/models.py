@@ -2,6 +2,7 @@ import uuid
 from django.db import models
 from django.conf import settings
 from django.core.validators import FileExtensionValidator
+from cloudinary_storage.storage import VideoMediaCloudinaryStorage
 
 class ShortVideo(models.Model):
     VIDEO_TYPES = [
@@ -13,6 +14,7 @@ class ShortVideo(models.Model):
     video_type = models.CharField(max_length=10, choices=VIDEO_TYPES, default='long')
     video_file = models.FileField(
         upload_to='shorts_videos/',
+        storage=VideoMediaCloudinaryStorage(),
         validators=[FileExtensionValidator(allowed_extensions=['mp4', 'webm'])],
     )
     title = models.CharField(max_length=120, default="Untitled Video")
