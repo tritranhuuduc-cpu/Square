@@ -15,6 +15,6 @@ class ShortVideoForm(forms.ModelForm):
         video = self.cleaned_data.get('video_file')
         if not video:
             raise ValidationError("Please select an .mp4 or .webm video file to upload!")
-        if video.size > 200 * 1024 * 1024:
-            raise ValidationError("Keep uploaded files under 200MB!")
+        if video.size > 1024 * 1024 * 1024:
+            raise ValidationError("Keep uploaded files under 1GB!")
         return video
